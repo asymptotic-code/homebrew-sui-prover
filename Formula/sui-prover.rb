@@ -82,17 +82,14 @@ class SuiProver < Formula
       Z3_EXE:      formula_opt_bin("z3")/"z3",
     }
 
-    install_sui_lean if (buildpath/"sui-lean/Cargo.toml").exist?
-  end
+    # sui-lean finds its Lean model library at <exe>/../share/sui-lean/lemmas and the
+    # vendored Lean libraries beside it, and runs the lake it finds on PATH.
+    return unless (buildpath/"sui-lean/Cargo.toml").exist?
 
-  # sui-lean finds its Lean model library at <exe>/../share/sui-lean/lemmas and the
-  # vendored Lean libraries beside it; it runs the lake it finds on PATH.
-  def install_sui_lean
-    system "cargo", "build", "--release", "--locked", "--manifest-path", "sui-lean/Cargo.toml", "-p", "sui-lean"
-    libexec.install "sui-lean/target/release/sui-lean"
+    system "cargo", "install", *std_cargo_args(root: libexec, path: "sui-lean/crates/sui-lean")
 
-    (libexec/"lean").install resource("lean")
-    data = share/"sui-lean"
+    resource("lean").stage { (libexec/"lean").install Dir["*"] }
+    data = libexec/"share/sui-lean"
     data.install "sui-lean/crates/lean-pipeline/lemmas", "sui-lean/vendor"
 
     tools = "#{libexec}/lean/bin:#{formula_opt_bin("z3")}"
@@ -100,9 +97,13 @@ class SuiProver < Formula
       %w[batteries aesop lean-auto].each do |package|
         cd(data/"vendor"/package) { system libexec/"lean/bin/lake", "build" }
       end
+      system libexec/"bin/sui-lean", "--build-olean-seed", data/"olean-seed"
     end
 
-    (bin/"sui-lean").write_env_script libexec/"sui-lean", PATH: "#{tools}:$PATH"
+    (bin/"sui-lean").write_env_script libexec/"bin/sui-lean", {
+      PATH:                "#{tools}:$PATH",
+      SUI_LEAN_OLEAN_SEED: data/"olean-seed",
+    }
   end
 
   def caveats
@@ -115,7 +116,7 @@ class SuiProver < Formula
   test do
     system "z3", "--version"
     system "#{bin}/sui-prover", "--version"
-    if (libexec/"sui-lean").exist?
+    if (libexec/"bin/sui-lean").exist?
       system bin/"sui-lean", "--help"
       assert_match "4.32.2", shell_output("#{libexec}/lean/bin/lean --version")
     end
