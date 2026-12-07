@@ -27,8 +27,40 @@ class SuiProver < Formula
   end
 
   depends_on "rust" => :build
+  depends_on "zstd" => :build
   depends_on "openssl@3"
   depends_on "z3"
+
+  # The Lean toolchain sui-lean's generated projects and vendored libraries are pinned to.
+  on_macos do
+    on_arm do
+      resource "lean" do
+        url "https://github.com/leanprover/lean4/releases/download/v4.32.2/lean-4.32.2-darwin_aarch64.tar.zst"
+        sha256 "ea99ead969901b9fe4c7e7bf350b812a0249e9a5cea20474a737c0cc64746bc0"
+      end
+    end
+    on_intel do
+      resource "lean" do
+        url "https://github.com/leanprover/lean4/releases/download/v4.32.2/lean-4.32.2-darwin.tar.zst"
+        sha256 "2ce646cca9cab59886303a74a12e3a53065f851baac7dc8672782cc0c2d3b408"
+      end
+    end
+  end
+
+  on_linux do
+    on_arm do
+      resource "lean" do
+        url "https://github.com/leanprover/lean4/releases/download/v4.32.2/lean-4.32.2-linux_aarch64.tar.zst"
+        sha256 "79aee7ec90f721757d43f75d75fe2e659ded07f0b4e5f1569e92ac9a183e3f81"
+      end
+    end
+    on_intel do
+      resource "lean" do
+        url "https://github.com/leanprover/lean4/releases/download/v4.32.2/lean-4.32.2-linux.tar.zst"
+        sha256 "5f2069e6f5db73780f374ccb49ce8ea649aa20a0cebf0116816744c999ce72aa"
+      end
+    end
+  end
 
   def install
     system "cargo", "install", "--locked", "--path", "./crates/sui-prover"
@@ -49,16 +81,43 @@ class SuiProver < Formula
       BOOGIE_EXE:  bin/"boogie",
       Z3_EXE:      formula_opt_bin("z3")/"z3",
     }
+
+    install_sui_lean if (buildpath/"sui-lean/Cargo.toml").exist?
+  end
+
+  # sui-lean finds its Lean model library at <exe>/../share/sui-lean/lemmas and the
+  # vendored Lean libraries beside it; it runs the lake it finds on PATH.
+  def install_sui_lean
+    system "cargo", "build", "--release", "--locked", "--manifest-path", "sui-lean/Cargo.toml", "-p", "sui-lean"
+    libexec.install "sui-lean/target/release/sui-lean"
+
+    (libexec/"lean").install resource("lean")
+    data = share/"sui-lean"
+    data.install "sui-lean/crates/lean-pipeline/lemmas", "sui-lean/vendor"
+
+    tools = "#{libexec}/lean/bin:#{formula_opt_bin("z3")}"
+    with_env(PATH: "#{tools}:#{ENV["PATH"]}") do
+      %w[batteries aesop lean-auto].each do |package|
+        cd(data/"vendor"/package) { system libexec/"lean/bin/lake", "build" }
+      end
+    end
+
+    (bin/"sui-lean").write_env_script libexec/"sui-lean", PATH: "#{tools}:$PATH"
   end
 
   def caveats
     <<~EOS
-      The formal verification toolchain has been installed.
+      The formal verification toolchain has been installed: sui-prover (Boogie),
+      and sui-lean with Lean 4.32.2.
     EOS
   end
 
   test do
     system "z3", "--version"
     system "#{bin}/sui-prover", "--version"
+    if (libexec/"sui-lean").exist?
+      system bin/"sui-lean", "--help"
+      assert_match "4.32.2", shell_output("#{libexec}/lean/bin/lean --version")
+    end
   end
 end
