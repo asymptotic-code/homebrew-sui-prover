@@ -90,7 +90,7 @@ class SuiProver < Formula
 
     # Homebrew rewrites the install name of every library in the keg, and Lean's prebuilt
     # libraries have no header room for that. The keg keeps Lean's release archive, and
-    # post_install unpacks it at the path the libraries below are built with.
+    # post_install_steps unpack it at the path the libraries below are built with.
     lean = resource("lean")
     lean.stage { (libexec/"lean").install Dir["*"] }
     cp lean.cached_download, libexec/"lean.tar.zst"
@@ -105,6 +105,15 @@ class SuiProver < Formula
       system libexec/"bin/sui-lean", "--build-olean-seed", data/"olean-seed"
     end
     rm_r libexec/"lean"
+    (libexec/"unpack-lean").write <<~SH
+      #!/bin/sh
+      set -e
+      cd "$(dirname "$0")"
+      rm -rf lean
+      mkdir lean
+      "#{formula_opt_bin("zstd")}/zstd" -dc lean.tar.zst | tar -xf - -C lean --strip-components 1
+    SH
+    (libexec/"unpack-lean").chmod 0755
 
     (bin/"sui-lean").write_env_script libexec/"bin/sui-lean", {
       PATH:                "#{tools}:$PATH",
@@ -112,14 +121,10 @@ class SuiProver < Formula
     }
   end
 
-  def post_install
-    archive = libexec/"lean.tar.zst"
-    return unless archive.exist?
-
-    rm_r libexec/"lean" if (libexec/"lean").exist?
-    (libexec/"lean").mkpath
-    system "tar", "--use-compress-program", "#{formula_opt_bin("zstd")}/zstd -d",
-           "-xf", archive, "-C", libexec/"lean", "--strip-components", "1"
+  post_install_steps do
+    if_path_exists "unpack-lean", base: :libexec do
+      run "unpack-lean", base: :libexec
+    end
   end
 
   def caveats
