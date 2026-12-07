@@ -5,8 +5,8 @@ class SuiProver < Formula
 
   stable do
     depends_on "dotnet@8"
-    url "https://github.com/asymptotic-code/sui-prover.git", revision: "ec1fa8482deee1fc0754a53c6a03d72a1ba92e2f"
-    version "2.8.6"
+    url "https://github.com/asymptotic-code/sui-prover.git", revision: "09e5df044cc5ddd6a19b26e2fe872cd711ff5bcb"
+    version "3.1.0"
     resource "boogie" do
       url "https://github.com/asymptotic-code/boogie.git", revision: "b104805d9070f99a0b494b7760f82a274926c171"
     end
