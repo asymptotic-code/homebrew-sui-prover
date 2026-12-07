@@ -19,7 +19,7 @@ jobs:
     steps:
       - name: Set up Homebrew
         id: set-up-homebrew
-        uses: Homebrew/actions/setup-homebrew@master
+        uses: Homebrew/actions/setup-homebrew@main
 
       - name: Cache Homebrew Bundler RubyGems
         uses: actions/cache@v4
@@ -33,16 +33,6 @@ jobs:
       - run: brew test-bot --only-setup
 
       - run: brew test-bot --only-tap-syntax
-
-      - name: Configure git auth for private boogie repo
-        if: github.event_name == 'pull_request'
-        env:
-          BOOGIE_REPO_TOKEN: ${{ secrets.BOOGIE_REPO_TOKEN }}
-        run: |
-          auth=$(printf 'x-access-token:%s' "$BOOGIE_REPO_TOKEN" | base64 | tr -d '\n')
-          git config --global --unset-all credential.helper || true
-          git config --global credential.helper ""
-          git config --global http.https://github.com/asymptotic-code/boogie.git.extraheader "Authorization: Basic ${auth}"
 
       - run: brew test-bot --only-formulae
         if: github.event_name == 'pull_request'
