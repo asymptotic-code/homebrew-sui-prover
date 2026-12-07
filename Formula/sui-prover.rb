@@ -27,9 +27,9 @@ class SuiProver < Formula
   end
 
   depends_on "rust" => :build
-  depends_on "zstd" => :build
   depends_on "openssl@3"
   depends_on "z3"
+  depends_on "zstd"
 
   # The Lean toolchain sui-lean's generated projects and vendored libraries are pinned to.
   on_macos do
@@ -88,7 +88,12 @@ class SuiProver < Formula
 
     system "cargo", "install", *std_cargo_args(root: libexec, path: "sui-lean/crates/sui-lean")
 
-    resource("lean").stage { (libexec/"lean").install Dir["*"] }
+    # Homebrew rewrites the install name of every library in the keg, and Lean's prebuilt
+    # libraries have no header room for that. The keg keeps Lean's release archive, and
+    # post_install unpacks it at the path the libraries below are built with.
+    lean = resource("lean")
+    lean.stage { (libexec/"lean").install Dir["*"] }
+    cp lean.cached_download, libexec/"lean.tar.zst"
     data = libexec/"share/sui-lean"
     data.install "sui-lean/crates/lean-pipeline/lemmas", "sui-lean/vendor"
 
@@ -99,11 +104,22 @@ class SuiProver < Formula
       end
       system libexec/"bin/sui-lean", "--build-olean-seed", data/"olean-seed"
     end
+    rm_r libexec/"lean"
 
     (bin/"sui-lean").write_env_script libexec/"bin/sui-lean", {
       PATH:                "#{tools}:$PATH",
       SUI_LEAN_OLEAN_SEED: data/"olean-seed",
     }
+  end
+
+  def post_install
+    archive = libexec/"lean.tar.zst"
+    return unless archive.exist?
+
+    rm_r libexec/"lean" if (libexec/"lean").exist?
+    (libexec/"lean").mkpath
+    system "tar", "--use-compress-program", "#{formula_opt_bin("zstd")}/zstd -d",
+           "-xf", archive, "-C", libexec/"lean", "--strip-components", "1"
   end
 
   def caveats
