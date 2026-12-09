@@ -69,6 +69,12 @@ class SuiProver < Formula
 
     ENV.prepend_path "PATH", formula_opt_bin("dotnet@8")
     ENV["DOTNET_ROOT"] = formula_opt_libexec("dotnet@8")
+    # The dotnet CLI's first run creates a named lock and its home under $HOME and
+    # the runtime dir, which Homebrew's Linux sandbox refuses (NuGet-Migrations).
+    ENV["DOTNET_CLI_HOME"] = buildpath
+    ENV["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
+    ENV["XDG_RUNTIME_DIR"] = buildpath
+    ENV["NUGET_PACKAGES"] = buildpath/".nuget/packages"
 
     resource("boogie").stage do
       system "dotnet", "build", "Source/Boogie.sln", "-c", "Release"
