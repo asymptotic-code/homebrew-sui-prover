@@ -13,10 +13,10 @@ class SuiProver < Formula
   end
 
   bottle do
-    root_url "https://github.com/asymptotic-code/homebrew-sui-prover/releases/download/sui-prover-2.8.6"
-    sha256 cellar: :any_skip_relocation, arm64_tahoe:   "7e420c3460ba58831f311343293ba740d18a4342347d2a4797ac418b90a1c044"
-    sha256 cellar: :any_skip_relocation, arm64_sequoia: "ff1a02c62e8174aef43f14f95be5e0c2b1f30d74cca6070cf1f6e64eb30656a9"
-    sha256 cellar: :any_skip_relocation, arm64_sonoma:  "b98ae47bfd21491de27d2b28fab368cf71fbc0b80b51e7bf6fe9341d1e6d2c21"
+    root_url "https://github.com/asymptotic-code/homebrew-sui-prover/releases/download/sui-prover-3.1.0"
+    sha256 arm64_tahoe:   "ef95a6cfb9b064459f39fb9687281d8237e0930dcb7f2f4fd139093ab5984f72"
+    sha256 arm64_sequoia: "73c41bcfa4e025ac4bf4279e514b80242ae6dd523d737a1c8c0021958eb4b4f0"
+    sha256 x86_64_linux:  "c686bf605111617ba3e58af4b432bd810547f60c03777833056daa2fd4ba23e8"
   end
 
   head "https://github.com/asymptotic-code/sui-prover.git", branch: "main" do
