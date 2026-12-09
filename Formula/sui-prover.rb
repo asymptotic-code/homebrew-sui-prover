@@ -5,10 +5,10 @@ class SuiProver < Formula
 
   stable do
     depends_on "dotnet@8"
-    url "https://github.com/asymptotic-code/sui-prover.git", branch: "main"
+    url "https://github.com/asymptotic-code/sui-prover.git", revision: "ec1fa8482deee1fc0754a53c6a03d72a1ba92e2f"
     version "2.8.6"
     resource "boogie" do
-      url "https://github.com/asymptotic-code/boogie.git", branch: "master", using: :git
+      url "https://github.com/asymptotic-code/boogie.git", revision: "b104805d9070f99a0b494b7760f82a274926c171"
     end
   end
 
@@ -35,8 +35,8 @@ class SuiProver < Formula
 
     libexec.install "target/release/sui-prover"
 
-    ENV.prepend_path "PATH", Formula["dotnet@8"].opt_bin
-    ENV["DOTNET_ROOT"] = Formula["dotnet@8"].opt_libexec
+    ENV.prepend_path "PATH", formula_opt_bin("dotnet@8")
+    ENV["DOTNET_ROOT"] = formula_opt_libexec("dotnet@8")
 
     resource("boogie").stage do
       system "dotnet", "build", "Source/Boogie.sln", "-c", "Release"
@@ -45,9 +45,9 @@ class SuiProver < Formula
     end
 
     (bin/"sui-prover").write_env_script libexec/"sui-prover", {
-      DOTNET_ROOT: Formula["dotnet@8"].opt_libexec,
+      DOTNET_ROOT: formula_opt_libexec("dotnet@8"),
       BOOGIE_EXE:  bin/"boogie",
-      Z3_EXE:      Formula["z3"].opt_bin/"z3",
+      Z3_EXE:      formula_opt_bin("z3")/"z3",
     }
   end
 
