@@ -2,6 +2,7 @@ class SuiProver < Formula
   desc "Prover - a tool for verifying Move smart contracts on the Sui blockchain"
   homepage "https://github.com/asymptotic-code/sui"
   license "Apache-2.0"
+  revision 1
 
   stable do
     depends_on "dotnet@8"
@@ -26,9 +27,10 @@ class SuiProver < Formula
     end
   end
 
+  depends_on "cmake" => :build
+  depends_on "python@3.15" => :build
   depends_on "rust" => :build
   depends_on "openssl@3"
-  depends_on "z3"
   depends_on "zstd"
 
   # The Lean toolchain the Lean backend's generated projects and vendored libraries are pinned to.
@@ -62,6 +64,13 @@ class SuiProver < Formula
     end
   end
 
+  # z3 is pinned: every 5.x release so far times out on specs 4.15.4 proves in seconds
+  # (asymptotic-code/sui-prover#632), and Homebrew's z3 follows the latest release.
+  resource "z3" do
+    url "https://github.com/Z3Prover/z3/archive/refs/tags/z3-4.15.4.tar.gz"
+    sha256 "dae526252cb0585c8c863292ebec84cace4901a014b190a73f14087dd08d252b"
+  end
+
   def install
     system "cargo", "install", "--locked", "--path", "./crates/sui-prover"
 
@@ -75,6 +84,23 @@ class SuiProver < Formula
     ENV["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
     ENV["XDG_RUNTIME_DIR"] = buildpath
     ENV["NUGET_PACKAGES"] = buildpath/".nuget/packages"
+
+    resource("z3").stage do
+      args = %w[
+        -DZ3_BUILD_LIBZ3_SHARED=OFF
+        -DZ3_BUILD_EXECUTABLE=ON
+        -DZ3_BUILD_TEST_EXECUTABLES=OFF
+        -DZ3_BUILD_PYTHON_BINDINGS=OFF
+        -DZ3_BUILD_DOTNET_BINDINGS=OFF
+        -DZ3_BUILD_JAVA_BINDINGS=OFF
+        -DZ3_INCLUDE_GIT_DESCRIBE=OFF
+        -DZ3_INCLUDE_GIT_HASH=OFF
+        -DZ3_USE_LIB_GMP=OFF
+      ]
+      system "cmake", "-S", ".", "-B", "build", *args, *std_cmake_args
+      system "cmake", "--build", "build"
+      (libexec/"z3/bin").install "build/z3"
+    end
 
     resource("boogie").stage do
       system "dotnet", "build", "Source/Boogie.sln", "-c", "Release"
@@ -93,7 +119,7 @@ class SuiProver < Formula
     data = libexec/"share/sui-lean"
     data.install "crates/lean-pipeline/lemmas", "vendor"
 
-    tools = "#{libexec}/lean/bin:#{formula_opt_bin("z3")}"
+    tools = "#{libexec}/lean/bin:#{libexec}/z3/bin"
     with_env(PATH: "#{tools}:#{ENV["PATH"]}", SUI_LEAN_LEMMAS_DIR: data/"lemmas") do
       %w[batteries aesop lean-auto].each do |package|
         cd(data/"vendor"/package) { system libexec/"lean/bin/lake", "build" }
@@ -115,7 +141,7 @@ class SuiProver < Formula
       PATH:                "#{tools}:$PATH",
       DOTNET_ROOT:         formula_opt_libexec("dotnet@8"),
       BOOGIE_EXE:          bin/"boogie",
-      Z3_EXE:              formula_opt_bin("z3")/"z3",
+      Z3_EXE:              libexec/"z3/bin/z3",
       SUI_LEAN_LEMMAS_DIR: data/"lemmas",
       SUI_LEAN_OLEAN_SEED: data/"olean-seed",
     }
@@ -128,12 +154,12 @@ class SuiProver < Formula
   def caveats
     <<~EOS
       The formal verification toolchain has been installed: sui-prover with its
-      Boogie backend and its Lean backend (--backend lean, Lean 4.32.2).
+      Boogie backend (z3 4.15.4) and its Lean backend (--backend lean, Lean 4.32.2).
     EOS
   end
 
   test do
-    system "z3", "--version"
+    assert_match "4.15.4", shell_output("#{libexec}/z3/bin/z3 --version")
     system "#{bin}/sui-prover", "--version"
     assert_match "4.32.2", shell_output("#{libexec}/lean/bin/lean --version")
     assert_path_exists libexec/"share/sui-lean/olean-seed/.lake/build/lib/lean"
