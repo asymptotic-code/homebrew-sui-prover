@@ -30,6 +30,15 @@ jobs:
       - name: Set up git
         uses: Homebrew/actions/git-user-config@main
 
+      # setup-homebrew checks the tap out at the event's commit, which for a
+      # `labeled` event is the PR's merge commit: it already holds the release
+      # commit, so pr-pull's cherry-pick comes up empty. Publish onto main.
+      - name: Start the tap from main
+        run: |
+          tap="$(brew --repository)/Library/Taps/$GITHUB_REPOSITORY"
+          git -C "$tap" fetch "https://github.com/$GITHUB_REPOSITORY" main
+          git -C "$tap" checkout -B main FETCH_HEAD
+
       - name: Pull bottles
         env:
           HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
