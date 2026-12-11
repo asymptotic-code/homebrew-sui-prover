@@ -5,8 +5,8 @@ class SuiProver < Formula
 
   stable do
     depends_on "dotnet@8"
-    url "https://github.com/asymptotic-code/sui-prover.git", revision: "741b14c3b7c187e6a75c111dc233ffa6220f3fb6"
-    version "3.1.0"
+    url "https://github.com/asymptotic-code/sui-prover.git", revision: "d4a6a9ede3f0334cccb265ce17034bf3e6a7f537"
+    version "3.1.1"
     resource "boogie" do
       url "https://github.com/asymptotic-code/boogie.git", revision: "b104805d9070f99a0b494b7760f82a274926c171"
     end
@@ -31,7 +31,7 @@ class SuiProver < Formula
   depends_on "z3"
   depends_on "zstd"
 
-  # The Lean toolchain sui-lean's generated projects and vendored libraries are pinned to.
+  # The Lean toolchain the Lean backend's generated projects and vendored libraries are pinned to.
   on_macos do
     on_arm do
       resource "lean" do
@@ -82,18 +82,8 @@ class SuiProver < Formula
       bin.install_symlink libexec/"BoogieDriver" => "boogie"
     end
 
-    (bin/"sui-prover").write_env_script libexec/"sui-prover", {
-      DOTNET_ROOT: formula_opt_libexec("dotnet@8"),
-      BOOGIE_EXE:  bin/"boogie",
-      Z3_EXE:      formula_opt_bin("z3")/"z3",
-    }
-
-    # sui-lean finds its Lean model library at <exe>/../share/sui-lean/lemmas and the
-    # vendored Lean libraries beside it, and runs the lake it finds on PATH.
-    return unless (buildpath/"sui-lean/Cargo.toml").exist?
-
-    system "cargo", "install", *std_cargo_args(root: libexec, path: "sui-lean/crates/sui-lean")
-
+    # sui-prover --backend lean reads its Lean model library from SUI_LEAN_LEMMAS_DIR,
+    # finds the vendored Lean libraries beside it, and runs the lake it finds on PATH.
     # Homebrew rewrites the install name of every library in the keg, and Lean's prebuilt
     # libraries have no header room for that. The keg keeps Lean's release archive, and
     # post_install_steps unpack it at the path the libraries below are built with.
@@ -101,14 +91,14 @@ class SuiProver < Formula
     lean.stage { (libexec/"lean").install Dir["*"] }
     cp lean.cached_download, libexec/"lean.tar.zst"
     data = libexec/"share/sui-lean"
-    data.install "sui-lean/crates/lean-pipeline/lemmas", "sui-lean/vendor"
+    data.install "crates/lean-pipeline/lemmas", "vendor"
 
     tools = "#{libexec}/lean/bin:#{formula_opt_bin("z3")}"
-    with_env(PATH: "#{tools}:#{ENV["PATH"]}") do
+    with_env(PATH: "#{tools}:#{ENV["PATH"]}", SUI_LEAN_LEMMAS_DIR: data/"lemmas") do
       %w[batteries aesop lean-auto].each do |package|
         cd(data/"vendor"/package) { system libexec/"lean/bin/lake", "build" }
       end
-      system libexec/"bin/sui-lean", "--build-olean-seed", data/"olean-seed"
+      system libexec/"sui-prover", "--backend", "lean", "--build-olean-seed", data/"olean-seed"
     end
     rm_r libexec/"lean"
     (libexec/"unpack-lean").write <<~SH
@@ -121,31 +111,31 @@ class SuiProver < Formula
     SH
     (libexec/"unpack-lean").chmod 0755
 
-    (bin/"sui-lean").write_env_script libexec/"bin/sui-lean", {
+    (bin/"sui-prover").write_env_script libexec/"sui-prover", {
       PATH:                "#{tools}:$PATH",
+      DOTNET_ROOT:         formula_opt_libexec("dotnet@8"),
+      BOOGIE_EXE:          bin/"boogie",
+      Z3_EXE:              formula_opt_bin("z3")/"z3",
+      SUI_LEAN_LEMMAS_DIR: data/"lemmas",
       SUI_LEAN_OLEAN_SEED: data/"olean-seed",
     }
   end
 
   post_install_steps do
-    if_path_exists "unpack-lean", base: :libexec do
-      run "unpack-lean", base: :libexec
-    end
+    run "unpack-lean", base: :libexec
   end
 
   def caveats
     <<~EOS
-      The formal verification toolchain has been installed: sui-prover (Boogie),
-      and sui-lean with Lean 4.32.2.
+      The formal verification toolchain has been installed: sui-prover with its
+      Boogie backend and its Lean backend (--backend lean, Lean 4.32.2).
     EOS
   end
 
   test do
     system "z3", "--version"
     system "#{bin}/sui-prover", "--version"
-    if (libexec/"bin/sui-lean").exist?
-      system bin/"sui-lean", "--help"
-      assert_match "4.32.2", shell_output("#{libexec}/lean/bin/lean --version")
-    end
+    assert_match "4.32.2", shell_output("#{libexec}/lean/bin/lean --version")
+    assert_path_exists libexec/"share/sui-lean/olean-seed/.lake/build/lib/lean"
   end
 end
